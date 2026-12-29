@@ -48,6 +48,34 @@ async def calendar():
 
 ```
 
+## Keeping descriptions from a selected calendar
+
+By default, merged events omit `DESCRIPTION`. To include it from one source,
+pass a callback as the third item for that calendar. For example, to keep
+notes from a public calendar and omit them from a private one:
+
+```python
+from camerge import merge_calendars
+
+
+def copy_description(event, original):
+    if 'description' in original:
+        event['description'] = original['description']
+
+
+merged = merge_calendars([
+    ('file:///path/to/private.ics', True),
+    ('file:///path/to/public.ics', False, copy_description),
+])
+```
+
+The callback runs after any summary masking and has access to the original
+event. Only copy fields that you intend to share.
+
+The `event_mapper` argument to `merge_calendars` supplies a default callback
+for two-item entries. Use `(source, True, None)` to disable that default for
+a private source.
+
 ## Dependencies
 
 This project is based on [icalendar](https://github.com/collective/icalendar).

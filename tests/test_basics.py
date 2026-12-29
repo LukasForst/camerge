@@ -22,6 +22,40 @@ class TestBasics(unittest.TestCase):
         )
         self.assertNotEqual('', calendar)
 
+    def test_optional_event_mapper(self):
+        source = (
+            'data://BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:example\n'
+            'DTSTART:20231110T100000Z\nSUMMARY:Meeting\nDESCRIPTION:Agenda\n'
+            'END:VEVENT\nEND:VCALENDAR\n'
+        )
+
+        def copy_description(event, original):
+            event['description'] = original['description']
+
+        private = source.replace('UID:example', 'UID:private').replace('Agenda', 'Private note')
+        calendar = merge_calendars([(private, True), (source, False, copy_description)])
+        self.assertNotIn('Private note', calendar)
+        self.assertEqual(calendar.count('DESCRIPTION:Agenda'), 1)
+        self.assertIn('SUMMARY:busy', calendar)
+        self.assertIn('SUMMARY:Meeting', calendar)
+
+    def test_calendar_mapper_overrides_default(self):
+        source = f'file://{data("small-calendar.ics")}'
+
+        def default_mapper(event, original):
+            event['summary'] = 'Default'
+
+        def custom_mapper(event, original):
+            event['summary'] = 'Custom'
+
+        calendar = merge_calendars(
+            [(source, False), (source, False, custom_mapper), (source, True, None)],
+            event_mapper=default_mapper
+        )
+        self.assertIn('SUMMARY:Default', calendar)
+        self.assertIn('SUMMARY:Custom', calendar)
+        self.assertIn('SUMMARY:busy', calendar)
+
     def test_can_request_http_url(self):
         s = 'http://raw.githubusercontent.com/LukasForst/camerge/master/tests/data/small-calendar.ics'
         calendar = merge_calendars([(s, True)])

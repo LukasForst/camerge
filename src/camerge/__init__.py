@@ -9,6 +9,9 @@ from icalendar.cal import Component
 
 logger = logging.getLogger(__name__)
 
+EventMapper = Callable[[Event, Event], None]
+CalendarSource = Union[Tuple[str, bool], Tuple[str, bool, Optional[EventMapper]]]
+
 
 def __copy_event(event: Event, keys: List[str]) -> Event:
     """
@@ -93,7 +96,7 @@ def __process_calendar_data(
         known_emails: List[str],
         skip_events_before: Optional[datetime.date],
         busy_place_holder: Optional[str],
-        event_mapper: Optional[Callable[[Event, Event], None]] = None
+        event_mapper: Optional[EventMapper] = None
 ) -> List[Component]:
     """
     Processes given calendar data.
@@ -168,18 +171,19 @@ def __get_calendar_data(calendar_data: str) -> Optional[str]:
 
 
 def merge_calendars(
-        calendar_data: List[Tuple[str, bool, Optional[Callable[[Event, Event], None]]]],
+        calendar_data: List[CalendarSource],
         known_emails: Optional[List[str]] = None,
         calendar_name: str = 'Merged Calendar',
         busy_placeholder: str = 'busy',
         calendar_domain: str = 'camerge',
         skip_events_before: Optional[datetime.date] = None,
-        event_mapper = Optional[Callable[[Event, Event], None]],
+        event_mapper: Optional[EventMapper] = None,
 ) -> str:
     """
     Takes calendar urls, downloads them and merges them.
-    :param calendar_data: tuple where first parameter is calendar data (can be https://, file://, data://) and second
-    option to anonymize data [calendar, shouldAnonymize]
+    :param calendar_data: list of (source, anonymize) or (source, anonymize, mapper) tuples.
+    Sources can use https://, file:// or data://. A third item overrides event_mapper, even when None.
+    :param event_mapper: optional callback taking the merged event and the original event, in that order.
     :param known_emails: email addresses of the user that owns this calendar, used to detect declined events
     :param calendar_name name of the new calendar
     :param busy_placeholder when anonymizing the event what placeholder to use
@@ -191,16 +195,20 @@ def merge_calendars(
     calendar.add('prodid', calendar_name)
     calendar.add('version', '2.0')
     calendar.add('X-WR-CALNAME',calendar_name)
-    # we go one
-    for url, anonymize, cal_event_mapper in calendar_data:
-        calendar_data = __get_calendar_data(url)
+    for source in calendar_data:
+        if len(source) == 2:
+            url, anonymize = source
+            cal_event_mapper = event_mapper
+        else:
+            url, anonymize, cal_event_mapper = source
 
+        data = __get_calendar_data(url)
         # if it was not possible to download it, we need to skip it
-        if not calendar_data:
+        if not data:
             continue
         # now we process all data and create components
         components = __process_calendar_data(
-            calendar_data=calendar_data,
+            calendar_data=data,
             calendar_domain=calendar_domain,
             known_emails=known_emails if known_emails else [],
             busy_place_holder=busy_placeholder if anonymize else None,
